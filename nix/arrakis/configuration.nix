@@ -94,9 +94,48 @@ in
     ignoreIP = [ "192.168.88.0/24" "fdf9:1a93:5ec1:425b::/64" ];
   };
 
+  # Receive the MikroTik's remote syslog and store it in journald
+  # (journalctl -t mikrotik). Local messages arriving via journald's syslog
+  # socket hit the empty default ruleset and are dropped, so nothing loops.
+  #
+  # The router's remote action uses bsd-syslog=no, so each packet is just
+  # "topics message" (e.g. "system,error,critical login failure ...") with no
+  # PRI header. Severity is taken from the topics; omjournal templates can't
+  # use variables, hence one template per PRIORITY.
+  services.rsyslogd = {
+    enable = true;
+    defaultConfig = "";
+    extraConfig =
+      let
+        template = priority: ''
+          template(name="mikrotik${toString priority}" type="list") {
+            constant(value="mikrotik" outname="SYSLOG_IDENTIFIER")
+            constant(value="${toString priority}" outname="PRIORITY")
+            property(name="rawmsg" outname="MESSAGE")
+            property(name="rawmsg" outname="MIKROTIK_TOPICS" regex.expression="^([^ ]+) " regex.type="ERE" regex.submatch="1")
+          }
+        '';
+      in
+      ''
+        module(load="imudp")
+        module(load="omjournal")
+        $AllowedSender UDP, 192.168.88.1
+
+        ${lib.concatMapStrings template [ 2 3 4 6 ]}
+        ruleset(name="router") {
+          if re_match($rawmsg, "^[^ ]*,critical") then action(type="omjournal" template="mikrotik2")
+          else if re_match($rawmsg, "^[^ ]*,error") then action(type="omjournal" template="mikrotik3")
+          else if re_match($rawmsg, "^[^ ]*,warning") then action(type="omjournal" template="mikrotik4")
+          else action(type="omjournal" template="mikrotik6")
+        }
+
+        input(type="imudp" port="514" ruleset="router")
+      '';
+  };
+
   networking.firewall = {
     allowedTCPPorts = [ 22 80 443 631 2049 3333 3334 5355 6111 6114 8000 8080 50051 50100 ];
-    allowedUDPPorts = [ 631 5353 ];
+    allowedUDPPorts = [ 514 631 5353 ];
     allowedUDPPortRanges = [
       { from = 60000; to = 61000; }
     ];
