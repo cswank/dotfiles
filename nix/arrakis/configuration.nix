@@ -210,7 +210,7 @@ in
     enable = true;
     systemCronJobs = [
       "0 2 1 * *	root	/root/bin/certs.sh >> /var/log/certs.log 2>&1"
-      "0 * * * *	craig	/home/craig/bin/dyn.sh"
+      "0 * * * *	craig	${pkgs.systemd}/bin/systemd-cat -t dyn --stderr-priority=err /home/craig/bin/dyn.sh"
     ];
   };
 
