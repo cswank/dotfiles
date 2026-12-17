@@ -81,7 +81,17 @@ in
     settings = {
       PermitRootLogin = "no";
       PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
     };
+  };
+
+  # The router forwards WAN:5440 to port 22 here, so sshd sees real source IPs.
+  services.fail2ban = {
+    enable = true;
+    maxretry = 5;
+    bantime = "1h";
+    bantime-increment.enable = true;
+    ignoreIP = [ "192.168.88.0/24" "fdf9:1a93:5ec1:425b::/64" ];
   };
 
   networking.firewall = {
